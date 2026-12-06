@@ -1,4 +1,4 @@
-name: Daily 35-Min Repo Video Loop with GIF Overlay
+name: Daily 35-Min Drive Video Loop with GIF Overlay
 
 on:
   schedule:
@@ -10,24 +10,29 @@ permissions:
   contents: read
 
 jobs:
-  run-repo-loop-stream:
+  run-drive-loop-stream:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg & gdown
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg python3-pip
+          pip install -U gdown
 
-      - name: Stream looped video with bottom GIF overlay for 35 minutes (2100s)
+      - name: Download Drive video & stream looped with bottom GIF overlay for 35 minutes (2100s)
         env:
           YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
         run: |
-          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i loop_video.mp4 \
+          ls -lh "MR FLAME 2.gif"
+          gdown "1NkKJDTCwRpMyuT4cQ6jZ43exFRcDzEhI" -O drive_loop.mp4
+          ls -lh drive_loop.mp4
+          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i drive_loop.mp4 \
             -ignore_loop 0 -i "MR FLAME 2.gif" \
             -filter_complex "[0:v]scale=1280:720,fps=30,format=rgba[bg];[1:v]scale=1280:-1,format=rgba[ov];[bg][ov]overlay=0:H-h:shortest=0,format=yuv420p[vout]" \
             -map "[vout]" -map 0:a? \
-            -c:v libx264 -preset faster -b:v 3500k -maxrate 3500k -bufsize 7000k -g 60 \
+            -c:v libx264 -preset fast -b:v 4500k -maxrate 6000k -bufsize 9000k -g 60 \
             -c:a aac -b:a 128k -ar 44100 \
             -f flv "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}" || true
