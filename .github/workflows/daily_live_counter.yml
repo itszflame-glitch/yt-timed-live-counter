@@ -1,4 +1,4 @@
-name: Daily Timed Live Counter
+name: Daily 35-Min Live Loop
 
 on:
   schedule:
@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  run-counter-stream:
+  run-loop-stream:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,12 +20,12 @@ jobs:
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
-      - name: Stream for ~55 minutes (3300s)
+      - name: Stream looped video for 35 minutes (2100s)
         env:
           YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
         run: |
-          timeout -s INT 3300 ffmpeg -re -f lavfi -i color=c=0x111122:s=1280x720:r=30 \
-            -f lavfi -i anullsrc=r=44100:cl=stereo \
-            -c:v libx264 -preset veryfast -b:v 1500k -pix_fmt yuv420p -g 60 \
-            -c:a aac -b:a 128k \
+          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i loop_video.mp4 \
+            -c:v libx264 -preset veryfast -b:v 1500k -maxrate 1500k -bufsize 3000k \
+            -pix_fmt yuv420p -g 60 \
+            -c:a aac -b:a 128k -ar 44100 \
             -f flv "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}" || true
