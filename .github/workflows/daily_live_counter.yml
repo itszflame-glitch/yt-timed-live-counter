@@ -1,0 +1,31 @@
+name: Daily Timed Live Counter
+
+on:
+  schedule:
+    # 06:30 UTC = 12:00 PM IST daily
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run-counter-stream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Stream for ~55 minutes (3300s)
+        env:
+          YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
+        run: |
+          timeout -s INT 3300 ffmpeg -re -f lavfi -i color=c=0x111122:s=1280x720:r=30 \
+            -f lavfi -i anullsrc=r=44100:cl=stereo \
+            -c:v libx264 -preset veryfast -b:v 1500k -pix_fmt yuv420p -g 60 \
+            -c:a aac -b:a 128k \
+            -f flv "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}" || true
