@@ -1,4 +1,4 @@
-name: Daily 35-Min Live Loop
+name: Daily 35-Min YT Video Loop
 
 on:
   schedule:
@@ -10,21 +10,25 @@ permissions:
   contents: read
 
 jobs:
-  run-loop-stream:
+  run-yt-loop-stream:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg & yt-dlp
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg python3-pip
+          pip install -U yt-dlp
 
-      - name: Stream looped video for 35 minutes (2100s)
+      - name: Download video from URL & stream looped for 35 minutes (2100s)
         env:
           YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
+          YT_VIDEO_URL: ${{ secrets.YT_VIDEO_URL }}
         run: |
-          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i loop_video.mp4 \
+          yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b" --merge-output-format mp4 -o "yt_bg.mp4" "${YT_VIDEO_URL}"
+          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i yt_bg.mp4 \
             -c:v libx264 -preset veryfast -b:v 1500k -maxrate 1500k -bufsize 3000k \
             -pix_fmt yuv420p -g 60 \
             -c:a aac -b:a 128k -ar 44100 \
