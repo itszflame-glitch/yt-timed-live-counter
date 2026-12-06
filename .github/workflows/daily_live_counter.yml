@@ -1,4 +1,4 @@
-name: Daily 35-Min YT Video Loop
+name: Daily 35-Min Drive Video Loop
 
 on:
   schedule:
@@ -10,25 +10,25 @@ permissions:
   contents: read
 
 jobs:
-  run-yt-loop-stream:
+  run-drive-loop-stream:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install FFmpeg & yt-dlp
+      - name: Install FFmpeg & gdown
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg python3-pip
-          pip install -U yt-dlp
+          pip install -U gdown
 
-      - name: Download video from URL & stream looped for 35 minutes (2100s)
+      - name: Download video from Google Drive & stream looped for 35 minutes (2100s)
         env:
           YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
-          YT_VIDEO_URL: ${{ secrets.YT_VIDEO_URL }}
         run: |
-          yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b" --merge-output-format mp4 -o "yt_bg.mp4" "${YT_VIDEO_URL}"
-          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i yt_bg.mp4 \
+          gdown "1NkKJDTCwRpMyuT4cQ6jZ43exFRcDzEhI" -O drive_loop.mp4
+          ls -lh drive_loop.mp4
+          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i drive_loop.mp4 \
             -c:v libx264 -preset veryfast -b:v 1500k -maxrate 1500k -bufsize 3000k \
             -pix_fmt yuv420p -g 60 \
             -c:a aac -b:a 128k -ar 44100 \
