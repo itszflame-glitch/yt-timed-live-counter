@@ -29,7 +29,5 @@ jobs:
           gdown "1NkKJDTCwRpMyuT4cQ6jZ43exFRcDzEhI" -O drive_loop.mp4
           ls -lh drive_loop.mp4
           timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i drive_loop.mp4 \
-            -c:v libx264 -preset veryfast -b:v 1500k -maxrate 1500k -bufsize 3000k \
-            -pix_fmt yuv420p -g 60 \
-            -c:a aac -b:a 128k -ar 44100 \
+            -c copy \
             -f flv "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}" || true
