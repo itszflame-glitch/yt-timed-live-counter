@@ -1,16 +1,16 @@
-name: Daily 35-Min Drive Video Loop
+name: Daily 10 AM Drive Folder Loop
 
 on:
   schedule:
-    # 06:30 UTC = 12:00 PM IST daily
-    - cron: "30 6 * * *"
+    # 04:30 UTC = 10:00 AM IST daily
+    - cron: "30 4 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  run-drive-loop-stream:
+  run-drive-folder-loop:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -22,12 +22,19 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ffmpeg python3-pip
           pip install -U gdown
 
-      - name: Download video from Google Drive & stream looped for 35 minutes (2100s)
+      - name: Download folder videos & stream looped for 35 minutes (2100s)
         env:
           YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
         run: |
-          gdown "1NkKJDTCwRpMyuT4cQ6jZ43exFRcDzEhI" -O drive_loop.mp4
-          ls -lh drive_loop.mp4
-          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i drive_loop.mp4 \
+          FOLDER_ID=$(echo "${GDRIVE_FOLDER_ID}" | sed -n 's/.*folders\/\([^/?]*\).*/\1/p')
+          FOLDER_ID="${FOLDER_ID:-${GDRIVE_FOLDER_ID}}"
+
+          mkdir -p folder_vids
+          gdown --folder "${FOLDER_ID}" -O folder_vids
+          find folder_vids -type f -iname "*.mp4" | sort | sed "s/^/file '/; s/$/'/" > list.txt
+          cat list.txt
+
+          timeout -s INT 2100 ffmpeg -re -f concat -safe 0 -stream_loop -1 -i list.txt \
             -c copy \
             -f flv "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}" || true
