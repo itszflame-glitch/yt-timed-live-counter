@@ -18,114 +18,114 @@ jobs:
 
       - name: Install FFmpeg & gdown
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg python3-pip
-          pip install -U gdown
+            sudo apt-get update && sudo apt-get install -y ffmpeg python3-pip
+            pip install -U gdown
 
       - name: Normalize folder videos & stream looped for 35 minutes (2100s)
         env:
-          YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
-          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+            YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
+            GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
         run: |
-          set -e
+            set -e
 
-          RAW_FOLDER_ID="${GDRIVE_FOLDER_ID:-13kxjOrXMEZPT7U5OpTl61bB4j1VzKKiy}"
-          FOLDER_ID=$(echo "${RAW_FOLDER_ID}" | sed -n 's/.*folders\/\([^/?]*\).*/\1/p')
-          FOLDER_ID="${FOLDER_ID:-${RAW_FOLDER_ID}}"
+            RAW_FOLDER_ID="${GDRIVE_FOLDER_ID:-13kxjOrXMEZPT7U5OpTl61bB4j1VzKKiy}"
+            FOLDER_ID=$(echo "${RAW_FOLDER_ID}" | sed -n 's/.*folders\/\([^/?]*\).*/\1/p')
+            FOLDER_ID="${FOLDER_ID:-${RAW_FOLDER_ID}}"
 
-          rm -rf folder_vids norm_vids ordered_vids list.txt combined.mp4
-          mkdir -p folder_vids norm_vids ordered_vids
+            rm -rf folder_vids norm_vids ordered_vids list.txt combined.mp4
+            mkdir -p folder_vids norm_vids ordered_vids
 
-          gdown --folder "${FOLDER_ID}" -O folder_vids
+            gdown --folder "${FOLDER_ID}" -O folder_vids
 
-          echo "=== Downloaded files in folder_vids ==="
-          find folder_vids -maxdepth 3 -type f | sort
+            echo "=== Downloaded files in folder_vids ==="
+            find folder_vids -maxdepth 3 -type f | sort
 
-          python3 -c '
-import os, random, re, shutil
+            python3 - <<'PY'
+            import os, random, re, shutil
 
-src_dir = "folder_vids"
-dst_dir = "ordered_vids"
-ordinals = {
-    "first": 1, "1st": 1, "one": 1,
-    "second": 2, "2nd": 2, "two": 2,
-    "third": 3, "3rd": 3, "three": 3,
-    "fourth": 4, "4th": 4, "four": 4,
-    "fifth": 5, "5th": 5, "five": 5,
-    "sixth": 6, "6th": 6, "six": 6,
-    "seventh": 7, "7th": 7, "seven": 7,
-    "eighth": 8, "8th": 8, "eight": 8,
-    "ninth": 9, "9th": 9, "nine": 9,
-    "tenth": 10, "10th": 10, "ten": 10,
-}
+            src_dir = "folder_vids"
+            dst_dir = "ordered_vids"
+            ordinals = {
+                "first": 1, "1st": 1, "one": 1,
+                "second": 2, "2nd": 2, "two": 2,
+                "third": 3, "3rd": 3, "three": 3,
+                "fourth": 4, "4th": 4, "four": 4,
+                "fifth": 5, "5th": 5, "five": 5,
+                "sixth": 6, "6th": 6, "six": 6,
+                "seventh": 7, "7th": 7, "seven": 7,
+                "eighth": 8, "8th": 8, "eight": 8,
+                "ninth": 9, "9th": 9, "nine": 9,
+                "tenth": 10, "10th": 10, "ten": 10,
+            }
 
-files = []
-for root, _, names in os.walk(src_dir):
-    for n in names:
-        if n.lower().endswith(".mp4"):
-            files.append(os.path.join(root, n))
+            files = []
+            for root, _, names in os.walk(src_dir):
+                for n in names:
+                    if n.lower().endswith(".mp4"):
+                        files.append(os.path.join(root, n))
 
-if not files:
-    raise SystemExit("No .mp4 files found in folder_vids")
+            if not files:
+                raise SystemExit("No .mp4 files found in folder_vids")
 
-def sort_key(p):
-    base = os.path.splitext(os.path.basename(p))[0].lower()
-    for word, num in ordinals.items():
-        if re.search(r"(^|[^a-z0-9])" + word + r"($|[^a-z0-9])", base):
-            return (0, num, base)
-    m = re.search(r"[0-9]+", base)
-    if m:
-        return (0, int(m.group(0)), base)
-    return (1, 0, base)
+            def sort_key(p):
+                base = os.path.splitext(os.path.basename(p))[0].lower()
+                for word, num in ordinals.items():
+                    if re.search(r"(^|[^a-z0-9])" + word + r"($|[^a-z0-9])", base):
+                        return (0, num, base)
+                m = re.search(r"[0-9]+", base)
+                if m:
+                    return (0, int(m.group(0)), base)
+                return (1, 0, base)
 
-keys = [sort_key(f) for f in files]
-if len(set(keys)) <= 1:
-    random.shuffle(files)
-    mode = "RANDOM"
-else:
-    files.sort(key=sort_key)
-    mode = "NUMBER/ORDER" if any(k[0] == 0 for k in keys) else "ALPHABETICAL"
+            keys = [sort_key(f) for f in files]
+            if len(set(keys)) <= 1:
+                random.shuffle(files)
+                mode = "RANDOM"
+            else:
+                files.sort(key=sort_key)
+                mode = "NUMBER/ORDER" if any(k[0] == 0 for k in keys) else "ALPHABETICAL"
 
-print("=== Ordering Mode:", mode, "===")
-for idx, f in enumerate(files, 1):
-    out_name = f"src_{idx:03d}_{os.path.basename(f)}"
-    shutil.copy2(f, os.path.join(dst_dir, out_name))
-    print(f"{idx}. {os.path.basename(f)} -> {out_name}")
-'
+            print("=== Ordering Mode:", mode, "===")
+            for idx, f in enumerate(files, 1):
+                out_name = f"src_{idx:03d}_{os.path.basename(f)}"
+                shutil.copy2(f, os.path.join(dst_dir, out_name))
+                print(f"{idx}. {os.path.basename(f)} -> {out_name}")
+            PY
 
-          idx=0
-          while IFS= read -r -d '' f; do
-            [ -f "$f" ] || continue
-            idx=$((idx + 1))
-            out_file="norm_vids/vid_$(printf '%03d' "$idx").mp4"
-            echo "Normalizing: $f -> $out_file"
+            idx=0
+            while IFS= read -r -d '' f; do
+              [ -f "$f" ] || continue
+              idx=$((idx + 1))
+              out_file="norm_vids/vid_$(printf '%03d' "$idx").mp4"
+              echo "Normalizing: $f -> $out_file"
 
-            if ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$f" | grep -q "audio"; then
-              ffmpeg -nostdin -y -i "$f" \
-                -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" \
-                -c:v libx264 -preset veryfast -b:v 3500k -maxrate 4000k -bufsize 7000k -g 60 \
-                -c:a aac -b:a 128k -ar 44100 -ac 2 \
-                "$out_file"
-            else
-              ffmpeg -nostdin -y -i "$f" -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 \
-                -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" \
-                -map 0:v -map 1:a -shortest \
-                -c:v libx264 -preset veryfast -b:v 3500k -maxrate 4000k -bufsize 7000k -g 60 \
-                -c:a aac -b:a 128k -ar 44100 -ac 2 \
-                "$out_file"
-            fi
-          done < <(find ordered_vids -type f -iname "*.mp4" -print0 | sort -z)
+              if ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$f" | grep -q "audio"; then
+                ffmpeg -nostdin -y -i "$f" \
+                  -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" \
+                  -c:v libx264 -preset veryfast -b:v 3500k -maxrate 4000k -bufsize 7000k -g 60 \
+                  -c:a aac -b:a 128k -ar 44100 -ac 2 \
+                  "$out_file"
+              else
+                ffmpeg -nostdin -y -i "$f" -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 \
+                  -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" \
+                  -map 0:v -map 1:a -shortest \
+                  -c:v libx264 -preset veryfast -b:v 3500k -maxrate 4000k -bufsize 7000k -g 60 \
+                  -c:a aac -b:a 128k -ar 44100 -ac 2 \
+                  "$out_file"
+              fi
+            done < <(find ordered_vids -type f -iname "*.mp4" -print0 | sort -z)
 
-          find norm_vids -type f -name "*.mp4" | sort | sed "s/^/file '/; s/$/'/" > list.txt
-          echo "=== Playlist ==="
-          cat list.txt
+            find norm_vids -type f -name "*.mp4" | sort | sed "s/^/file '/; s/$/'/" > list.txt
+            echo "=== Playlist ==="
+            cat list.txt
 
-          test -s list.txt || { echo "No .mp4 files found in folder!"; exit 1; }
+            test -s list.txt || { echo "No .mp4 files found in folder!"; exit 1; }
 
-          ffmpeg -nostdin -y -f concat -safe 0 -i list.txt -c copy combined.mp4
+            ffmpeg -nostdin -y -f concat -safe 0 -i list.txt -c copy combined.mp4
 
-          echo "=== Combined Duration ==="
-          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 combined.mp4
+            echo "=== Combined Duration ==="
+            ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 combined.mp4
 
-          timeout -s INT 2100 ffmpeg -nostdin -re -stream_loop -1 -i combined.mp4 \
-            -c copy \
-            -f flv "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}" || true
+            timeout -s INT 2100 ffmpeg -nostdin -re -stream_loop -1 -i combined.mp4 \
+              -c copy \
+              -f flv "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}" || true
