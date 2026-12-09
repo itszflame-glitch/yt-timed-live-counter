@@ -11,7 +11,7 @@ permissions:
 jobs:
   run-drive-folder-loop:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -120,13 +120,13 @@ EOF
             echo "Normalizing: $f -> $out_file"
 
             if ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$f" | grep -q "audio"; then
-              ffmpeg -y -i "$f" \
+              ffmpeg -nostdin -y -i "$f" \
                 -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" \
                 -c:v libx264 -preset veryfast -b:v 3500k -maxrate 4000k -bufsize 7000k -g 60 \
                 -c:a aac -b:a 128k -ar 44100 -ac 2 \
                 "$out_file"
             else
-              ffmpeg -y -i "$f" -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 \
+              ffmpeg -nostdin -y -i "$f" -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 \
                 -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" \
                 -map 0:v -map 1:a -shortest \
                 -c:v libx264 -preset veryfast -b:v 3500k -maxrate 4000k -bufsize 7000k -g 60 \
@@ -135,34 +135,18 @@ EOF
             fi
           done < <(find ordered_vids -type f -iname "*.mp4" -print0 | sort -z)
 
-          mapfile -t NORM_FILES < <(find norm_vids -type f -name "*.mp4" | sort)
-          COUNT="${#NORM_FILES[@]}"
-          echo "=== Normalized Video Count: $COUNT ==="
-          printf '%s\n' "${NORM_FILES[@]}"
+          find norm_vids -type f -name "*.mp4" | sort | sed "s/^/file '/; s/$/'/" > list.txt
+          echo "=== Playlist ==="
+          cat list.txt
 
-          test "$COUNT" -gt 0 || { echo "No normalized .mp4 files found!"; exit 1; }
+          test -s list.txt || { echo "No .mp4 files found in folder!"; exit 1; }
 
-          if [ "$COUNT" -eq 1 ]; then
-            cp "${NORM_FILES[0]}" combined.mp4
-          else
-            INPUT_ARGS=()
-            FILTER_INPUTS=""
-            for i in "${!NORM_FILES[@]}"; do
-              INPUT_ARGS+=(-i "${NORM_FILES[$i]}")
-              FILTER_INPUTS+="[${i}:v][${i}:a]"
-            done
-
-            ffmpeg -y "${INPUT_ARGS[@]}" \
-              -filter_complex "${FILTER_INPUTS}concat=n=${COUNT}:v=1:a=1[v][a]" \
-              -map "[v]" -map "[a]" \
-              -c:v libx264 -preset veryfast -b:v 3500k -maxrate 4000k -bufsize 7000k -g 60 \
-              -c:a aac -b:a 128k -ar 44100 -ac 2 \
-              combined.mp4
-          fi
+          # Fast join without re-encoding (all normalized files already match codec/fps/res/audio)
+          ffmpeg -nostdin -y -f concat -safe 0 -i list.txt -c copy combined.mp4
 
           echo "=== Combined Duration ==="
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 combined.mp4
 
-          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i combined.mp4 \
+          timeout -s INT 2100 ffmpeg -nostdin -re -stream_loop -1 -i combined.mp4 \
             -c copy \
             -f flv "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}" || true
