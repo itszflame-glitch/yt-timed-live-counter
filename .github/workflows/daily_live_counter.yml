@@ -33,13 +33,76 @@ jobs:
           FOLDER_ID=$(echo "${RAW_FOLDER_ID}" | sed -n 's/.*folders\/\([^/?]*\).*/\1/p')
           FOLDER_ID="${FOLDER_ID:-${RAW_FOLDER_ID}}"
 
-          rm -rf folder_vids norm_vids list.txt
-          mkdir -p folder_vids norm_vids
+          rm -rf folder_vids norm_vids ordered_vids list.txt combined.mp4
+          mkdir -p folder_vids norm_vids ordered_vids
 
           gdown --folder "${FOLDER_ID}" -O folder_vids
 
           echo "=== Downloaded files in folder_vids ==="
           find folder_vids -maxdepth 3 -type f | sort
+
+          # Order files: 1) Number / order words (first, second, third... or 1, 2, 3...)
+          #             2) Alphabetical order
+          #             3) Random fallback if no distinct order/alphabet key applies
+          python3 - <<'PY'
+import os, re, random, shutil
+
+src_dir = "folder_vids"
+dst_dir = "ordered_vids"
+
+files = []
+for root, _, fnames in os.walk(src_dir):
+    for fn in fnames:
+        if fn.lower().endswith(".mp4"):
+            files.append(os.path.join(root, fn))
+
+if not files:
+    raise SystemExit("No .mp4 files found in folder_vids")
+
+ordinal_map = {
+    "first": 1, "1st": 1, "one": 1,
+    "second": 2, "2nd": 2, "two": 2,
+    "third": 3, "3rd": 3, "three": 3,
+    "fourth": 4, "4th": 4, "four": 4,
+    "fifth": 5, "5th": 5, "five": 5,
+    "sixth": 6, "6th": 6, "six": 6,
+    "seventh": 7, "7th": 7, "seven": 7,
+    "eighth": 8, "8th": 8, "eight": 8,
+    "ninth": 9, "9th": 9, "nine": 9,
+    "tenth": 10, "10th": 10, "ten": 10,
+}
+
+def extract_order_info(path):
+    base = os.path.splitext(os.path.basename(path))[0].lower()
+    # Check ordinal words
+    for word, num in ordinal_map.items():
+        if re.search(rf'(?:^|[^a-z0-9]){re.escape(word)}(?:$|[^a-z0-9])', base):
+            return (0, num, base)
+    # Check numeric digits
+    m = re.search(r'(\d+)', base)
+    if m:
+        return (0, int(m.group(1)), base)
+    # Fallback to alphabetical key
+    return (1, 0, base)
+
+keys = [extract_order_info(f) for f in files]
+
+# If every file has the exact same order/alphabet priority & name (no distinct order/alphabet), pick randomly
+if len(set(keys)) <= 1:
+    random.shuffle(files)
+    mode = "RANDOM"
+else:
+    files.sort(key=extract_order_info)
+    # If none had numbers/ordinals, check if alphabetical sort applies cleanly
+    has_numbers = any(k[0] == 0 for k in keys)
+    mode = "NUMBER/ORDER" if has_numbers else "ALPHABETICAL"
+
+print(f"=== Ordering Mode: {mode} ===")
+for i, f in enumerate(files, start=1):
+    out_name = f"src_{i:03d}_{os.path.basename(f)}"
+    shutil.copy2(f, os.path.join(dst_dir, out_name))
+    print(f"{i}. {os.path.basename(f)} -> {out_name}")
+PY
 
           idx=0
           while IFS= read -r -d '' f; do
@@ -62,7 +125,7 @@ jobs:
                 -c:a aac -b:a 128k -ar 44100 -ac 2 \
                 "$out_file"
             fi
-          done < <(find folder_vids -type f -iname "*.mp4" -print0 | sort -z)
+          done < <(find ordered_vids -type f -iname "*.mp4" -print0 | sort -z)
 
           find norm_vids -type f -name "*.mp4" | sort | sed "s/^/file '/; s/$/'/" > list.txt
           echo "=== Playlist ==="
@@ -70,6 +133,10 @@ jobs:
 
           test -s list.txt || { echo "No .mp4 files found in folder!"; exit 1; }
 
-          timeout -s INT 2100 ffmpeg -re -f concat -safe 0 -stream_loop -1 -i list.txt \
+          # Merge all normalized videos in order into one continuous file
+          ffmpeg -y -f concat -safe 0 -i list.txt -c copy combined.mp4
+
+          # Loop the full playlist continuously for 35 minutes (2100s)
+          timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i combined.mp4 \
             -c copy \
             -f flv "rtmp://a.rtmp.youtube.com/live2/${YT_STREAM_KEY}" || true
