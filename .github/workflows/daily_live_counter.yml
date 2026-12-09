@@ -65,13 +65,33 @@ jobs:
             fi
           done < <(find ordered_vids -type f -iname "*.mp4" -print0 | sort -z)
 
-          find norm_vids -type f -name "*.mp4" | sort | sed "s/^/file '/; s/$/'/" > list.txt
-          echo "=== Playlist ==="
-          cat list.txt
+          mapfile -t NORM_FILES < <(find norm_vids -type f -name "*.mp4" | sort)
+          COUNT="${#NORM_FILES[@]}"
+          echo "=== Normalized Video Count: $COUNT ==="
+          printf '%s\n' "${NORM_FILES[@]}"
 
-          test -s list.txt || { echo "No .mp4 files found in folder!"; exit 1; }
+          test "$COUNT" -gt 0 || { echo "No normalized .mp4 files found!"; exit 1; }
 
-          ffmpeg -y -f concat -safe 0 -i list.txt -c copy combined.mp4
+          if [ "$COUNT" -eq 1 ]; then
+            cp "${NORM_FILES[0]}" combined.mp4
+          else
+            INPUT_ARGS=()
+            FILTER_INPUTS=""
+            for i in "${!NORM_FILES[@]}"; do
+              INPUT_ARGS+=(-i "${NORM_FILES[$i]}")
+              FILTER_INPUTS+="[${i}:v][${i}:a]"
+            done
+
+            ffmpeg -y "${INPUT_ARGS[@]}" \
+              -filter_complex "${FILTER_INPUTS}concat=n=${COUNT}:v=1:a=1[v][a]" \
+              -map "[v]" -map "[a]" \
+              -c:v libx264 -preset veryfast -b:v 3500k -maxrate 4000k -bufsize 7000k -g 60 \
+              -c:a aac -b:a 128k -ar 44100 -ac 2 \
+              combined.mp4
+          fi
+
+          echo "=== Combined Duration ==="
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 combined.mp4
 
           timeout -s INT 2100 ffmpeg -re -stream_loop -1 -i combined.mp4 \
             -c copy \
