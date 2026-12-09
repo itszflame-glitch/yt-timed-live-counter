@@ -32,24 +32,20 @@ jobs:
           FOLDER_ID=$(echo "${RAW_FOLDER_ID}" | sed -n 's/.*folders\/\([^/?]*\).*/\1/p')
           FOLDER_ID="${FOLDER_ID:-${RAW_FOLDER_ID}}"
 
-          rm -rf folder_vids norm_vids ordered_vids list.txt combined.mp4 scripts
-          mkdir -p folder_vids norm_vids ordered_vids scripts
+          rm -rf folder_vids norm_vids ordered_vids list.txt combined.mp4
+          mkdir -p folder_vids norm_vids ordered_vids
 
           gdown --folder "${FOLDER_ID}" -O folder_vids
 
           echo "=== Downloaded files in folder_vids ==="
           find folder_vids -maxdepth 3 -type f | sort
 
-          cat <<'EOF' > scripts/order_videos.py
-import os
-import random
-import re
-import shutil
+          python3 -c '
+import os, random, re, shutil
 
-SRC_DIR = "folder_vids"
-DST_DIR = "ordered_vids"
-
-ORDINAL_MAP = {
+src_dir = "folder_vids"
+dst_dir = "ordered_vids"
+ordinals = {
     "first": 1, "1st": 1, "one": 1,
     "second": 2, "2nd": 2, "two": 2,
     "third": 3, "3rd": 3, "three": 3,
@@ -62,55 +58,39 @@ ORDINAL_MAP = {
     "tenth": 10, "10th": 10, "ten": 10,
 }
 
+files = []
+for root, _, names in os.walk(src_dir):
+    for n in names:
+        if n.lower().endswith(".mp4"):
+            files.append(os.path.join(root, n))
 
-def get_mp4_files(directory):
-    found = []
-    for root, _, filenames in os.walk(directory):
-        for name in filenames:
-            if name.lower().endswith(".mp4"):
-                found.append(os.path.join(root, name))
-    return found
+if not files:
+    raise SystemExit("No .mp4 files found in folder_vids")
 
-
-def extract_sort_key(path):
-    base = os.path.splitext(os.path.basename(path))[0].lower()
-    for word, num in ORDINAL_MAP.items():
-        pattern = r"(?:^|[^a-z0-9])" + re.escape(word) + r"(?:$|[^a-z0-9])"
-        if re.search(pattern, base):
+def sort_key(p):
+    base = os.path.splitext(os.path.basename(p))[0].lower()
+    for word, num in ordinals.items():
+        if re.search(r"(^|[^a-z0-9])" + word + r"($|[^a-z0-9])", base):
             return (0, num, base)
-    match = re.search(r"(\d+)", base)
-    if match:
-        return (0, int(match.group(1)), base)
+    m = re.search(r"[0-9]+", base)
+    if m:
+        return (0, int(m.group(0)), base)
     return (1, 0, base)
 
+keys = [sort_key(f) for f in files]
+if len(set(keys)) <= 1:
+    random.shuffle(files)
+    mode = "RANDOM"
+else:
+    files.sort(key=sort_key)
+    mode = "NUMBER/ORDER" if any(k[0] == 0 for k in keys) else "ALPHABETICAL"
 
-def main():
-    files = get_mp4_files(SRC_DIR)
-    if not files:
-        raise SystemExit("No .mp4 files found in folder_vids")
-
-    keys = [extract_sort_key(f) for f in files]
-
-    if len(set(keys)) <= 1:
-        random.shuffle(files)
-        mode = "RANDOM"
-    else:
-        files.sort(key=extract_sort_key)
-        has_numbers = any(k[0] == 0 for k in keys)
-        mode = "NUMBER/ORDER" if has_numbers else "ALPHABETICAL"
-
-    print(f"=== Ordering Mode: {mode} ===")
-    for idx, src_path in enumerate(files, start=1):
-        dest_name = f"src_{idx:03d}_{os.path.basename(src_path)}"
-        shutil.copy2(src_path, os.path.join(DST_DIR, dest_name))
-        print(f"{idx}. {os.path.basename(src_path)} -> {dest_name}")
-
-
-if __name__ == "__main__":
-    main()
-EOF
-
-          python3 scripts/order_videos.py
+print("=== Ordering Mode:", mode, "===")
+for idx, f in enumerate(files, 1):
+    out_name = f"src_{idx:03d}_{os.path.basename(f)}"
+    shutil.copy2(f, os.path.join(dst_dir, out_name))
+    print(f"{idx}. {os.path.basename(f)} -> {out_name}")
+'
 
           idx=0
           while IFS= read -r -d '' f; do
@@ -141,7 +121,6 @@ EOF
 
           test -s list.txt || { echo "No .mp4 files found in folder!"; exit 1; }
 
-          # Fast join without re-encoding (all normalized files already match codec/fps/res/audio)
           ffmpeg -nostdin -y -f concat -safe 0 -i list.txt -c copy combined.mp4
 
           echo "=== Combined Duration ==="
