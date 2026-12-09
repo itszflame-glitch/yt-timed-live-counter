@@ -28,17 +28,26 @@ jobs:
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
         run: |
           set -e
-          FOLDER_ID=$(echo "${GDRIVE_FOLDER_ID}" | sed -n 's/.*folders\/\([^/?]*\).*/\1/p')
-          FOLDER_ID="${FOLDER_ID:-${GDRIVE_FOLDER_ID}}"
 
+          RAW_FOLDER_ID="${GDRIVE_FOLDER_ID:-13kxjOrXMEZPT7U5OpTl61bB4j1VzKKiy}"
+          FOLDER_ID=$(echo "${RAW_FOLDER_ID}" | sed -n 's/.*folders\/\([^/?]*\).*/\1/p')
+          FOLDER_ID="${FOLDER_ID:-${RAW_FOLDER_ID}}"
+
+          rm -rf folder_vids norm_vids list.txt
           mkdir -p folder_vids norm_vids
+
           gdown --folder "${FOLDER_ID}" -O folder_vids
+
+          echo "=== Downloaded files in folder_vids ==="
+          find folder_vids -maxdepth 3 -type f | sort
 
           idx=0
           while IFS= read -r -d '' f; do
+            [ -f "$f" ] || continue
             idx=$((idx + 1))
             out_file="norm_vids/vid_$(printf '%03d' "$idx").mp4"
             echo "Normalizing: $f -> $out_file"
+
             if ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$f" | grep -q "audio"; then
               ffmpeg -y -i "$f" \
                 -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p" \
