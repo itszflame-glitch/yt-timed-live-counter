@@ -41,9 +41,6 @@ jobs:
           echo "=== Downloaded files in folder_vids ==="
           find folder_vids -maxdepth 3 -type f | sort
 
-          # Order files: 1) Number / order words (first, second, third... or 1, 2, 3...)
-          #             2) Alphabetical order
-          #             3) Random fallback if no distinct order/alphabet key applies
           python3 - <<'PY'
 import os, re, random, shutil
 
